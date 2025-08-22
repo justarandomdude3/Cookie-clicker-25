@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Cookie Clicker Prestige Edition</title>
+<style>
+  body { font-family: Arial, sans-serif; text-align:center; background:#f8e6c8; margin:0; }
+  h1 { margin:16px 0; }
+  #cookie { font-size:72px; padding:30px 60px; margin:20px; cursor:pointer; background:#d2691e; color:white; border:none; border-radius:20px; }
+  button { margin:5px; padding:8px 16px; cursor:pointer; border-radius:10px; border:none; background:#ffa500; color:#222; font-weight:bold; }
+  .section { margin:12px; padding:12px; background:#fff3e0; border-radius:12px; display:inline-block; min-width:300px; vertical-align:top; }
+  #message { color:red; font-weight:bold; min-height:24px; margin-top:10px; }
+</style>
+</head>
+<body>
+
+<h1>Cookie Clicker Prestige Edition</h1>
+<h3 id="winGoalText">Cookies needed to win: 1e100</h3>
+
+<p>
+  Name: <input id="playerNameInput" placeholder="Enter your name">
+  <button onclick="saveName()">Save</button>
+</p>
+<p id="savedName"></p>
+
+<select id="difficultySelect" onchange="updateWinGoal()">
+  <option value="easy">Easy</option>
+  <option value="normal" selected>Normal</option>
+  <option value="hard">Hard</option>
+</select>
+
+<button id="cookie">Click Me!</button>
+<h2>Cookies: <span id="score">0</span></h2>
+<h3>Cookie Points: <span id="cookiePoints">0</span> | Super Cookie Points: <span id="superCookiePoints">0</span></h3>
+
+<div class="section">
+  <h2>Click Upgrades</h2>
+  <div id="clickUpgrades"></div>
+</div>
+
+<div class="section">
+  <h2>Multipliers</h2>
+  <div id="multipliers"></div>
+</div>
+
+<div class="section">
+  <h2>Cookie Shop</h2>
+  <div id="cookieShop"></div>
+</div>
+
+<input id="codeInput" placeholder="Enter code">
+<button onclick="enterCode()">Submit</button>
+<div id="message"></div>
+
+<script>
+// --- Game State ---
+let score = 0n;
+let clickPower = 1n;
+let multiplier = 1n;
+let prestigeMultiplier = 1n;
+let cookiePoints = 0n;
+let superCookiePoints = 0n;
+let playerName = localStorage.getItem("playerName") || "Anonymous";
+
+document.getElementById("savedName").innerText = "Saved Name: " + playerName;
+
+// --- Difficulty ---
+let difficulty = "normal";
+const winGoals = {easy:10n**6n, normal:10n**12n, hard:10n**30n};
+
+// --- Upgrades ---
+let clickUpgrades = [];
+for(let i=1;i<=10;i++) clickUpgrades.push({bonus:BigInt(i), cost:BigInt(i*10), owned:0n});
+
+let multipliers = [
+  {name:"x2 Multiplier", cost:100000n, factor:2n, owned:0},
+  {name:"x3 Multiplier", cost:300000n, factor:3n, owned:0},
+  {name:"x4 Multiplier", cost:900000n, factor:4n, owned:0},
+  {name:"x5 Multiplier", cost:3600000n, factor:5n, owned:0}
+];
+
+let multiplierCap = 10;
+
+// --- Cookie Shop ---
+let cookieShopUpgrades = [
+  {name:"+Upgrade Discount", cost:1n, effect:"clickCostDiscount"},
+  {name+"Multiplier Discount", cost:5n, effect:"multCostDiscount"},
+  {name:"CPS Boost", cost:10n, effect:"cpsBoost"},
+  {name:"Mega Upgrade", cost:1000n, effect:"megaUpgrade"}
+];
+
+// --- Helper Functions ---
+function formatBigInt(n){
+  if(n<1e9) return n.toString();
+  return n.toExponential(2);
+}
+
+function updateDisplay(){
+  document.getElementById("score").innerText=formatBigInt(score);
+  document.getElementById("cookiePoints").innerText=formatBigInt(cookiePoints);
+  document.getElementById("superCookiePoints").innerText=formatBigInt(superCookiePoints);
+  updateClickUpgrades();
+  updateMultipliers();
+  updateShop();
+}
+
+function updateClickUpgrades(){
+  let html="";
+  clickUpgrades.forEach((u,i)=>{
+    html+=`<button onclick="buyClickUpgrade(${i})">+${u.bonus} | Cost: ${formatBigInt(u.cost)} | Owned: ${u.owned}</button><br>`;
+  });
+  document.getElementById("clickUpgrades").innerHTML=html;
+}
+
+function updateMultipliers(){
+  let html="";
+  multipliers.forEach((m,i)=>{
+    html+=`<button onclick="buyMultiplier(${i})">${m.name} | Cost: ${formatBigInt(m.cost)} | Owned: ${m.owned}/${multiplierCap}</button><br>`;
+  });
+  document.getElementById("multipliers").innerHTML=html;
+}
+
+function updateShop(){
+  let html="";
+  cookieShopUpgrades.forEach((u,i)=>{
+    html+=`<button onclick="buyShop(${i})">${u.name} | Cost: ${formatBigInt(u.cost)} CP</button><br>`;
+  });
+  document.getElementById("cookieShop").innerHTML=html;
+}
+
+function buyClickUpgrade(i){
+  let u = clickUpgrades[i];
+  if(score>=u.cost){
+    score-=u.cost;
+    u.owned+=1n;
+    clickPower+=u.bonus;
+    u.cost = u.cost*12n/10n; // cost x1.2
+    updateDisplay();
+  }
+}
+
+function buyMultiplier(i){
+  let m = multipliers[i];
+  if(score>=m.cost && m.owned<multiplierCap){
+    score-=m.cost;
+    multiplier *= m.factor;
+    m.owned++;
+    m.cost *= 10n;
+    updateDisplay();
+  }
+}
+
+function buyShop(i){
+  let u = cookieShopUpgrades[i];
+  if(cookiePoints>=u.cost){
+    cookiePoints-=u.cost;
+    if(u.effect==="megaUpgrade"){
+      // reveal random secret code
+      const codes = ["yumyum","nomnom","munchmunch"];
+      const revealed = codes[Math.floor(Math.random()*codes.length)];
+      document.getElementById("message").innerText="Mega Upgrade reveals code: "+revealed;
+    } else {
+      document.getElementById("message").innerText="Bought "+u.name;
+    }
+    updateDisplay();
+  }
+}
+
+document.getElementById("cookie").onclick=()=>{
+  score+=clickPower*multiplier*prestigeMultiplier;
+  updateDisplay();
+  checkWin();
+};
+
+function checkWin(){
+  if(score>=winGoals[difficulty]){
+    cookiePoints+=1n;
+    if(cookiePoints>=20n){
+      superCookiePoints+=1n;
+      cookiePoints = 0n;
+      // reset upgrades
+      clickUpgrades.forEach(u=>{u.owned=0n; u.cost = BigInt((u.bonus)*10)});
+      multipliers.forEach(m=>{m.owned=0; m.cost*=1n}); // keep original cost
+      multiplierCap=10;
+      document.getElementById("message").innerText="Super Cookie Point gained! All upgrades reset!";
+    } else {
+      document.getElementById("message").innerText="You won! +1 Cookie Point";
+    }
+    score=0n;
+    updateDisplay();
+  }
+}
+
+function saveName(){
+  playerName=document.getElementById("playerNameInput").value||"Anonymous";
+  localStorage.setItem("playerName",playerName);
+  document.getElementById("savedName").innerText="Saved Name: "+playerName;
+}
+
+function enterCode(){
+  const code=document.getElementById("codeInput").value.trim();
+  document.getElementById("codeInput").value="";
+  let msg="";
+  switch(code){
+    case "yumyum": score+=1000000n; msg="Added 1,000,000 cookies!"; break;
+    case "nomnom": score+=1000000000000n; msg="Added 1,000,000,000,000 cookies!"; break;
+    case "munchmunch": multiplier*=10n; msg="Multiplier x10 applied!"; break;
+    case "SimonDaOwner": msg="Welcome back owner! All upgrades free!"; clickUpgrades.forEach(u=>u.cost=0n); multipliers.forEach(m=>m.cost=0n); break;
+    case "jaydenisacheater": score+=10n**300n; msg="Added 1e300 cookies!"; break;
+    default: msg="WRONG!"; break;
+  }
+  document.getElementById("message").innerText=msg;
+  updateDisplay();
+}
+
+function updateWinGoal(){
+  difficulty=document.getElementById("difficultySelect").value;
+  document.getElementById("winGoalText").innerText="Cookies needed to win: "+formatBigInt(winGoals[difficulty]);
+}
+
+updateDisplay();
+updateWinGoal();
+</script>
+
+</body>
+</html>
